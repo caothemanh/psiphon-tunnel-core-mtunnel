@@ -49,10 +49,6 @@ type TCPDialer func(
 // underlying TCP connection. The dialer allows for integrating Psiphon
 // features including utls, passthrough, pin verification, session caching,
 // and replay.
-//
-// The specified tlsProfile must be a utls TLS 1.3 ClientHello parrot
-// fingerprint, or a randomized fingerprint that produces a TLS 1.3
-// ClientHello with the given randomizedTLSProfileSeed.
 type TLSDialer func(
 	ctx context.Context,
 	underlyingConn net.Conn,
@@ -94,22 +90,18 @@ type Client struct {
 	obfuscationKey    string
 	verifyPin         string
 	connectionNumber  atomic.Int64
-
-	metricsMutex      sync.Mutex
-	dialIPv4Count     int
-	dialIPv6Count     int
-	dialFailedCount   int
-	dialCanceledCount int
+	dialIPv4Count     atomic.Int64
+	dialIPv6Count     atomic.Int64
+	dialFailedCount   atomic.Int64
 }
 
 type ClientMetrics struct {
 	ProxyID           string
 	ProxyEntryTracker int64
+	DialIPv4Count     int64
 	HasIPv6           bool
-	DialIPv4Count     int
-	DialIPv6Count     int
-	DialFailedCount   int
-	DialCanceledCount int
+	DialIPv6Count     int64
+	DialFailedCount   int64
 }
 
 // NewClient initializes a Client.
@@ -235,41 +227,21 @@ func (client *Client) GetRecommendedMaxTLSPadding() int {
 	return client.proxyEntry.RecommendedMaxTLSPadding
 }
 
-// GetMetrics returns ClientMetrics stats for the light client. If
-// resetCounters is true, cumulative dial success/failed/cancel metrics
-// counters are reset to zero after reporting current values.
-func (client *Client) GetMetrics(resetCounters bool) *ClientMetrics {
-	client.metricsMutex.Lock()
-	defer client.metricsMutex.Unlock()
-
-	metrics := &ClientMetrics{
+func (client *Client) GetMetrics() *ClientMetrics {
+	return &ClientMetrics{
 		ProxyID:           client.proxyID,
 		ProxyEntryTracker: client.config.ProxyEntryTracker,
+		DialIPv4Count:     client.dialIPv4Count.Load(),
 		HasIPv6:           client.proxyEntry.DialAddressIPv6 != "",
-		DialIPv4Count:     client.dialIPv4Count,
-		DialIPv6Count:     client.dialIPv6Count,
-		DialFailedCount:   client.dialFailedCount,
-		DialCanceledCount: client.dialCanceledCount,
+		DialIPv6Count:     client.dialIPv6Count.Load(),
+		DialFailedCount:   client.dialFailedCount.Load(),
 	}
-
-	if resetCounters {
-		client.dialIPv4Count = 0
-		client.dialIPv6Count = 0
-		client.dialFailedCount = 0
-		client.dialCanceledCount = 0
-	}
-
-	return metrics
 }
 
 // Dial connects to the specified destination.
 //
 // The light proxy protocol requires the client to write first, and the light
 // header is prepended to the client's first write.
-//
-// The specified tlsProfile must be a utls TLS 1.3 ClientHello parrot
-// fingerprint, or a randomized fingerprint that produces a TLS 1.3
-// ClientHello with the given randomizedTLSProfileSeed.
 func (client *Client) Dial(
 	ctx context.Context,
 	additionalLogFields common.LogFields,
@@ -297,8 +269,6 @@ func (client *Client) Dial(
 		"connectionNum":     connectionNum,
 		"tlsProfile":        tlsProfile,
 		"SNI":               sni,
-		"tlsFragment":       fragmentClientHello,
-		"tlsPadding":        tlsPadding,
 		"hasIPv6":           client.proxyEntry.DialAddressIPv6 != "",
 	}
 	logFields.Add(additionalLogFields)
@@ -306,22 +276,11 @@ func (client *Client) Dial(
 	// Log once per connection. If the dial fails, log accumulated fields
 	// here. Otherwise, log on Close.
 	defer func() {
-		if retErr != nil {
-			ctxErr := ctx.Err()
-
-			client.metricsMutex.Lock()
-			if ctxErr == context.Canceled {
-				client.dialCanceledCount += 1
-			} else {
-				client.dialFailedCount += 1
-			}
-			client.metricsMutex.Unlock()
-
-			if ctxErr != context.Canceled {
-				logFields["error"] = retErr.Error()
-				client.config.Logger.WithTraceFields(
-					logFields).Warning("light proxy dial failed")
-			}
+		if retErr != nil && ctx.Err() != context.Canceled {
+			client.dialFailedCount.Add(1)
+			logFields["error"] = retErr.Error()
+			client.config.Logger.WithTraceFields(
+				logFields).Warning("light proxy dial failed")
 		}
 	}()
 
@@ -445,13 +404,11 @@ func (client *Client) Dial(
 		bytesCounter:  bytesCounter,
 	}
 
-	client.metricsMutex.Lock()
 	if isIPv6 {
-		client.dialIPv6Count += 1
+		client.dialIPv6Count.Add(1)
 	} else {
-		client.dialIPv4Count += 1
+		client.dialIPv4Count.Add(1)
 	}
-	client.metricsMutex.Unlock()
 
 	return clientConn, nil
 }
@@ -480,8 +437,4 @@ func (conn *ClientConn) Close() error {
 			conn.logFields).Info("light proxy connection")
 	})
 	return conn.closeErr
-}
-
-func (conn *ClientConn) IsClosed() bool {
-	return conn.activityConn.IsClosed()
 }

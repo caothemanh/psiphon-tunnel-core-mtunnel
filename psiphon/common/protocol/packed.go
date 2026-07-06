@@ -872,11 +872,7 @@ func init() {
 
 		{184, "tunnel_personal_light_proxy_id", unpaddedBase64Converter},
 
-		// Specs: server.connectedRequestParams
-
-		{185, "light_proxy_dial_canceled", intConverter},
-
-		// Next key value = 186
+		// Next key value = 185
 	}
 
 	for _, spec := range packedAPIParameterSpecs {

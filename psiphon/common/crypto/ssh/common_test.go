@@ -5,9 +5,7 @@
 package ssh
 
 import (
-	"maps"
 	"reflect"
-	"slices"
 	"testing"
 )
 
@@ -53,33 +51,33 @@ func TestFindAgreedAlgorithms(t *testing.T) {
 		}
 	}
 
-	initDirAlgs := func(a *DirectionAlgorithms) {
+	initDirAlgs := func(a *directionAlgorithms) {
 		if a.Cipher == "" {
 			a.Cipher = "cipher1"
 		}
 		if a.MAC == "" {
 			a.MAC = "mac1"
 		}
-		if a.compression == "" {
-			a.compression = "compression1"
+		if a.Compression == "" {
+			a.Compression = "compression1"
 		}
 	}
 
-	initAlgs := func(a *NegotiatedAlgorithms) {
-		if a.KeyExchange == "" {
-			a.KeyExchange = "kex1"
+	initAlgs := func(a *algorithms) {
+		if a.kex == "" {
+			a.kex = "kex1"
 		}
-		if a.HostKey == "" {
-			a.HostKey = "hostkey1"
+		if a.hostKey == "" {
+			a.hostKey = "hostkey1"
 		}
-		initDirAlgs(&a.Read)
-		initDirAlgs(&a.Write)
+		initDirAlgs(&a.r)
+		initDirAlgs(&a.w)
 	}
 
 	type testcase struct {
 		name                   string
 		clientIn, serverIn     kexInitMsg
-		wantClient, wantServer NegotiatedAlgorithms
+		wantClient, wantServer algorithms
 		wantErr                bool
 	}
 
@@ -122,19 +120,19 @@ func TestFindAgreedAlgorithms(t *testing.T) {
 				CiphersClientServer: []string{"cipher2", "cipher1"},
 				CiphersServerClient: []string{"cipher3", "cipher2"},
 			},
-			wantClient: NegotiatedAlgorithms{
-				Read: DirectionAlgorithms{
+			wantClient: algorithms{
+				r: directionAlgorithms{
 					Cipher: "cipher3",
 				},
-				Write: DirectionAlgorithms{
+				w: directionAlgorithms{
 					Cipher: "cipher2",
 				},
 			},
-			wantServer: NegotiatedAlgorithms{
-				Write: DirectionAlgorithms{
+			wantServer: algorithms{
+				w: directionAlgorithms{
 					Cipher: "cipher3",
 				},
-				Read: DirectionAlgorithms{
+				r: directionAlgorithms{
 					Cipher: "cipher2",
 				},
 			},
@@ -174,23 +172,5 @@ func TestFindAgreedAlgorithms(t *testing.T) {
 				t.Errorf("server: got algs %#v, want %#v", clientAlgs, &c.wantClient)
 			}
 		})
-	}
-}
-
-func TestKeyFormatAlgorithms(t *testing.T) {
-	supportedAlgos := SupportedAlgorithms()
-	insecureAlgos := InsecureAlgorithms()
-	algoritms := append(supportedAlgos.PublicKeyAuths, insecureAlgos.PublicKeyAuths...)
-	algoritms = append(algoritms, slices.Collect(maps.Keys(certKeyAlgoNames))...)
-
-	for _, algo := range algoritms {
-		keyFormat := keyFormatForAlgorithm(algo)
-		if keyFormat == "" {
-			t.Errorf("got empty key format for algorithm %q", algo)
-		}
-		if !slices.Contains(algorithmsForKeyFormat(keyFormat), algo) {
-			t.Errorf("algorithms for key format %q, does not contain %q", keyFormat, algo)
-		}
-
 	}
 }

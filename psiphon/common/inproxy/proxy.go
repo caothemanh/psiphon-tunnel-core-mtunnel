@@ -485,9 +485,9 @@ func (p *Proxy) activityUpdate(period time.Duration) {
 		commonRegionActivity)
 }
 
-// getOrCreateRegionActivity returns the lock-free RegionActivity for a
-// region, creating it if needed, and increments the connecting client count
-// while holding the region activity lock.
+// getOrCreateRegionActivity returns the RegionActivity for a region, creating it
+// if needed. This should be called once at connection start to avoid multiple
+// lock usage.
 func (p *Proxy) getOrCreateRegionActivity(region string, isPersonal bool) *RegionActivity {
 	var mutex *sync.Mutex
 	var statsMap map[string]*RegionActivity
@@ -505,7 +505,6 @@ func (p *Proxy) getOrCreateRegionActivity(region string, isPersonal bool) *Regio
 		stats = &RegionActivity{}
 		statsMap[region] = stats
 	}
-	stats.connectingClients.Add(1)
 	return stats
 }
 
@@ -813,6 +812,10 @@ func (p *Proxy) doNetworkDiscovery(
 		return
 	}
 
+	// Reset and configure port mapper component, as required. See
+	// initPortMapper comment.
+	initPortMapper(webRTCCoordinator)
+
 	// Gather local network NAT/port mapping metrics and configuration before
 	// sending any announce requests. NAT topology metrics are used by the
 	// Broker to optimize client and in-proxy matching. Unlike the client, we
@@ -1101,6 +1104,18 @@ func (p *Proxy) proxyOneClient(
 			announceResponse.SelectedProtocolVersion)
 	}
 
+	clientRegion := announceResponse.ClientRegion
+	var regionActivity *RegionActivity
+	if clientRegion != "" {
+		regionActivity = p.getOrCreateRegionActivity(clientRegion, isPersonal)
+	}
+
+	// Create per-connection activity wrapper with cached regionActivity pointer
+	connActivityWrapper := &connectionActivityWrapper{
+		p:              p,
+		regionActivity: regionActivity,
+	}
+
 	proxyDTLSFingerprint, err := webRTCCoordinator.ProxyDTLSFingerprint(
 		announceResponse.ClientRootObfuscationSecret)
 	if err != nil {
@@ -1114,19 +1129,11 @@ func (p *Proxy) proxyOneClient(
 
 	// For activity updates, indicate that a client connection is now underway.
 
-	var regionActivity *RegionActivity
-	if announceResponse.ClientRegion != "" {
-		regionActivity = p.getOrCreateRegionActivity(announceResponse.ClientRegion, isPersonal)
-	}
-
-	// Create per-connection activity wrapper with cached regionActivity pointer
-	connActivityWrapper := &connectionActivityWrapper{
-		p:              p,
-		regionActivity: regionActivity,
-	}
-
-	connected := false
 	p.connectingClients.Add(1)
+	if regionActivity != nil {
+		regionActivity.connectingClients.Add(1)
+	}
+	connected := false
 	defer func() {
 		if !connected {
 			p.connectingClients.Add(-1)
@@ -1290,13 +1297,11 @@ func (p *Proxy) proxyOneClient(
 	// For activity updates, indicate that a client connection is established.
 
 	connected = true
-	p.connectedClients.Add(1)
 	p.connectingClients.Add(-1)
+	p.connectedClients.Add(1)
 	if regionActivity != nil {
-		// Increment connectedClients first, to avoid a premature prune in
-		// snapshotAndResetRegionActivity with all-zero values.
-		regionActivity.connectedClients.Add(1)
 		regionActivity.connectingClients.Add(-1)
+		regionActivity.connectedClients.Add(1)
 	}
 	defer func() {
 		p.connectedClients.Add(-1)

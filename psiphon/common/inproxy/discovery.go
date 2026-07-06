@@ -104,7 +104,7 @@ func NATDiscover(
 			defer discoveryWaitGroup.Done()
 
 			portMappingTypes, portMapperProbe, err := discoverPortMappingTypes(
-				discoverCtx, config.Logger, config.WebRTCDialCoordinator)
+				discoverCtx, config.Logger)
 
 			if err == nil {
 				// Deliver the results. The WebRTCDialCoordinator provider
@@ -256,10 +256,9 @@ func discoverNATType(
 
 func discoverPortMappingTypes(
 	ctx context.Context,
-	logger common.Logger,
-	coordinator WebRTCDialCoordinator) (PortMappingTypes, *PortMappingProbe, error) {
+	logger common.Logger) (PortMappingTypes, *PortMappingProbe, error) {
 
-	portMappingTypes, portMapperProbe, err := probePortMapping(ctx, logger, coordinator)
+	portMappingTypes, portMapperProbe, err := probePortMapping(ctx, logger)
 	if err != nil {
 		return nil, nil, errors.Trace(err)
 	}

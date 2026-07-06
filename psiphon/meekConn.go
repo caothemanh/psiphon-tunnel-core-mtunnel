@@ -357,10 +357,11 @@ func DialMeek(
 	}
 
 	if meekConfig.Mode == MeekModePlaintextRoundTrip &&
-		(!meekConfig.UseHTTPS || (skipVerify && !meekConfig.DisableSystemRootCAs)) {
-		return nil, errors.TraceNew(
-			"invalid config: MeekModePlaintextRoundTrip requires UseHTTPS and VerifyServerName when system root CAs can be loaded")
-	}
+    meekConfig.UseHTTPS &&
+    (skipVerify && !meekConfig.DisableSystemRootCAs) {
+    return nil, errors.TraceNew(
+        "invalid config: MeekModePlaintextRoundTrip requires VerifyServerName when system root CAs can be loaded")
+}
 
 	runCtx, stopRunning := context.WithCancel(context.Background())
 

@@ -27,7 +27,6 @@ import (
 	"crypto/md5"
 	"encoding/json"
 	"math/rand"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -178,11 +177,9 @@ func NewDatabase(filename string) (*Database, error) {
 // GetRandomizedHomepages returns a randomly ordered list of home pages
 // for the specified sponsor, region, and platform.
 func (db *Database) GetRandomizedHomepages(
-	sponsorID, clientRegion, clientASN, deviceRegion, normalizedClientPlatform string,
-	isMobilePlatform bool) []string {
+	sponsorID, clientRegion, clientASN, deviceRegion string, isMobilePlatform bool) []string {
 
-	homepages := db.GetHomepages(
-		sponsorID, clientRegion, clientASN, deviceRegion, normalizedClientPlatform, isMobilePlatform)
+	homepages := db.GetHomepages(sponsorID, clientRegion, clientASN, deviceRegion, isMobilePlatform)
 	if len(homepages) > 1 {
 		shuffledHomepages := make([]string, len(homepages))
 		perm := rand.Perm(len(homepages))
@@ -197,8 +194,7 @@ func (db *Database) GetRandomizedHomepages(
 // GetHomepages returns a list of home pages for the specified sponsor,
 // region, and platform.
 func (db *Database) GetHomepages(
-	sponsorID, clientRegion, clientASN, deviceRegion, normalizedClientPlatform string,
-	isMobilePlatform bool) []string {
+	sponsorID, clientRegion, clientASN, deviceRegion string, isMobilePlatform bool) []string {
 
 	db.ReloadableFile.RLock()
 	defer db.ReloadableFile.RUnlock()
@@ -232,7 +228,7 @@ func (db *Database) GetHomepages(
 		for _, homePage := range homePagesByRegion {
 			sponsorHomePages = append(
 				sponsorHomePages, homepageQueryParameterSubstitution(
-					homePage.URL, clientRegion, clientASN, deviceRegion, normalizedClientPlatform))
+					homePage.URL, clientRegion, clientASN, deviceRegion))
 		}
 	}
 
@@ -244,7 +240,7 @@ func (db *Database) GetHomepages(
 				// client_region query parameter substitution
 				sponsorHomePages = append(
 					sponsorHomePages, homepageQueryParameterSubstitution(
-						homePage.URL, clientRegion, clientASN, deviceRegion, normalizedClientPlatform))
+						homePage.URL, clientRegion, clientASN, deviceRegion))
 			}
 		}
 	}
@@ -253,31 +249,18 @@ func (db *Database) GetHomepages(
 }
 
 func homepageQueryParameterSubstitution(
-	homepageURL, clientRegion, clientASN, deviceRegion, normalizedClientPlatform string) string {
+	url, clientRegion, clientASN, deviceRegion string) string {
 
-	// url.QueryEscape guards against URL injection from untrusted inputs.
-	// Currently, client GeoIP values and server.normalizeClientPlatform
-	// values are already known-URL-safe.
-
-	homepageURL = strings.Replace(
-		homepageURL, "client_region=XX", "client_region="+url.QueryEscape(clientRegion), 1)
-
-	homepageURL = strings.Replace(
-		homepageURL, "client_asn=XX", "client_asn="+url.QueryEscape(clientASN), 1)
-
-	homepageURL = strings.Replace(
-		homepageURL, "device_region=XX", "device_region="+url.QueryEscape(deviceRegion), 1)
-
-	homepageURL = strings.Replace(
-		homepageURL, "client_platform=XX", "client_platform="+url.QueryEscape(strings.ToLower(normalizedClientPlatform)), 1)
-
-	return homepageURL
+	url = strings.Replace(url, "client_region=XX", "client_region="+clientRegion, 1)
+	url = strings.Replace(url, "client_asn=XX", "client_asn="+clientASN, 1)
+	url = strings.Replace(url, "device_region=XX", "device_region="+deviceRegion, 1)
+	return url
 }
 
 // GetAlertActionURLs returns a list of alert action URLs for the specified
 // alert reason and sponsor.
 func (db *Database) GetAlertActionURLs(
-	alertReason, sponsorID, clientRegion, clientASN, deviceRegion, normalizedClientPlatform string) []string {
+	alertReason, sponsorID, clientRegion, clientASN, deviceRegion string) []string {
 
 	db.ReloadableFile.RLock()
 	defer db.ReloadableFile.RUnlock()
@@ -292,7 +275,7 @@ func (db *Database) GetAlertActionURLs(
 		for _, URL := range sponsor.AlertActionURLs[alertReason] {
 			actionURLs = append(
 				actionURLs, homepageQueryParameterSubstitution(
-					URL, clientRegion, clientASN, deviceRegion, normalizedClientPlatform))
+					URL, clientRegion, clientASN, deviceRegion))
 		}
 	}
 
@@ -300,7 +283,7 @@ func (db *Database) GetAlertActionURLs(
 		for _, URL := range db.DefaultAlertActionURLs[alertReason] {
 			actionURLs = append(
 				actionURLs, homepageQueryParameterSubstitution(
-					URL, clientRegion, clientASN, deviceRegion, normalizedClientPlatform))
+					URL, clientRegion, clientASN, deviceRegion))
 		}
 	}
 

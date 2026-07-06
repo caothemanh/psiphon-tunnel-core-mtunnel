@@ -292,7 +292,7 @@ func TestUnsupportedAlgorithm(t *testing.T) {
 		{
 			"unsupported and supported KEXs",
 			Config{
-				KeyExchanges: []string{"unsupported", KeyExchangeCurve25519},
+				KeyExchanges: []string{"unsupported", kexAlgoCurve25519SHA256},
 			},
 			"",
 		},
@@ -306,7 +306,7 @@ func TestUnsupportedAlgorithm(t *testing.T) {
 		{
 			"unsupported and supported ciphers",
 			Config{
-				Ciphers: []string{"unsupported", CipherChaCha20Poly1305},
+				Ciphers: []string{"unsupported", chacha20Poly1305ID},
 			},
 			"",
 		},
@@ -315,16 +315,16 @@ func TestUnsupportedAlgorithm(t *testing.T) {
 			Config{
 				MACs: []string{"unsupported"},
 				// MAC is used for non AAED ciphers.
-				Ciphers: []string{CipherAES256CTR},
+				Ciphers: []string{"aes256-ctr"},
 			},
 			"no common algorithm",
 		},
 		{
 			"unsupported and supported MACs",
 			Config{
-				MACs: []string{"unsupported", HMACSHA256ETM},
+				MACs: []string{"unsupported", "hmac-sha2-256-etm@openssh.com"},
 				// MAC is used for non AAED ciphers.
-				Ciphers: []string{CipherAES256CTR},
+				Ciphers: []string{"aes256-ctr"},
 			},
 			"",
 		},

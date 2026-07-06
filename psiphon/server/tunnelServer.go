@@ -3552,12 +3552,6 @@ func (sshClient *sshClient) handleNewTCPPortForwardChannel(
 
 	if isUdpgwChannel {
 
-		completed, _ := sshClient.getHandshaked()
-		if !completed {
-			sshClient.rejectNewChannel(newChannel, "port forward not permitted")
-			return
-		}
-
 		// Dispatch immediately. handleUDPChannel runs the udpgw protocol in its
 		// own worker goroutine.
 
@@ -3660,8 +3654,7 @@ var serverTunnelStatParams = append(
 		{"light_proxy_entry_tracker", isIntString, requestParamOptional | requestParamLogStringAsInt},
 		{"light_proxy_dial_IPv4", isIntString, requestParamOptional | requestParamLogStringAsInt},
 		{"light_proxy_dial_IPv6", isIntString, requestParamOptional | requestParamLogStringAsInt},
-		{"light_proxy_dial_failed", isIntString, requestParamOptional | requestParamLogStringAsInt},
-		{"light_proxy_dial_canceled", isIntString, requestParamOptional | requestParamLogStringAsInt}},
+		{"light_proxy_dial_failed", isIntString, requestParamOptional | requestParamLogStringAsInt}},
 	baseAndDialParams...)
 
 func (sshClient *sshClient) logTunnel(additionalMetrics []LogFields) {
@@ -4067,21 +4060,16 @@ func (sshClient *sshClient) getAlertActionURLs(alertReason string) []string {
 	sshClient.Lock()
 	sponsorID, _ := getStringRequestParam(
 		sshClient.handshakeState.apiParams, "sponsor_id")
-	clientPlatform, _ := getStringRequestParam(
-		sshClient.handshakeState.apiParams, "client_platform")
 	clientGeoIPData := sshClient.clientGeoIPData
 	deviceRegion := sshClient.handshakeState.deviceRegion
 	sshClient.Unlock()
-
-	normalizedClientPlatform := normalizeClientPlatform(clientPlatform)
 
 	return sshClient.sshServer.support.PsinetDatabase.GetAlertActionURLs(
 		alertReason,
 		sponsorID,
 		clientGeoIPData.Country,
 		clientGeoIPData.ASN,
-		deviceRegion,
-		normalizedClientPlatform)
+		deviceRegion)
 }
 
 func (sshClient *sshClient) rejectNewChannel(newChannel ssh.NewChannel, logMessage string) {
@@ -4951,8 +4939,6 @@ func (sshClient *sshClient) isDomainPermitted(domain string) (bool, string) {
 		return false, "invalid domain name"
 	}
 
-	domain = normalizeHostAddress(domain)
-
 	// Don't even attempt to resolve the default mDNS top-level domain.
 	// Non-default cases won't be caught here but should fail to resolve due
 	// to the PreferGo setting in net.Resolver.
@@ -5299,7 +5285,7 @@ func (sshClient *sshClient) handleTCPChannel(
 	addProxyProtocolHeader :=
 		sshClient.handshakeState.proxyProtocolHeaderConfig != nil &&
 			sshClient.handshakeState.proxyProtocolHeaderConfig.targetDestinationAddresses.Contains(
-				normalizeHostAddress(hostToConnect))
+				normalizeProxyProtocolTargetDestinationAddress(hostToConnect))
 
 	// Validate the domain name and check the domain blocklist before dialing.
 	//

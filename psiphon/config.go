@@ -872,9 +872,7 @@ type Config struct {
 	// push-imported or stored light proxies.
 	EnablePersonalLightProxyTunnels bool `json:",omitempty"`
 
-	// LightProxyEntry is an optional encoded light proxy entry. When
-	// specified, the light proxy entry is always chosen; any TTL in the entry
-	// is ignored and any previously stored light proxy entry is ignored.
+	// LightProxyEntry is an optional encoded light proxy entry.
 	LightProxyEntry []byte `json:",omitempty"`
 
 	// LightProxyEntryTracker is the light proxy entry tracker value to report.
@@ -2038,8 +2036,7 @@ func (config *Config) Commit(migrateFromLegacyFields bool) error {
 				&interfaceDeviceBinder{interfaceName: upstreamInterfaceName}),
 			downstreamDeviceBinder: newLoggingDeviceBinder(
 				&interfaceDeviceBinder{interfaceName: downstreamInterfaceName}),
-			upstreamInterfaceName:   upstreamInterfaceName,
-			downstreamInterfaceName: downstreamInterfaceName,
+			upstreamInterfaceName: upstreamInterfaceName,
 		}
 	}
 
@@ -4622,10 +4619,9 @@ func (d *loggingDeviceBinder) BindToDevice(fileDescriptor int) (string, error) {
 // bind sites. upstreamInterfaceName is the resolved name, exposed for call
 // sites that need it as a string (e.g., ICE gathering exclusion).
 type splitInterfaceState struct {
-	upstreamDeviceBinder    DeviceBinder
-	downstreamDeviceBinder  DeviceBinder
-	upstreamInterfaceName   string
-	downstreamInterfaceName string
+	upstreamDeviceBinder   DeviceBinder
+	downstreamDeviceBinder DeviceBinder
+	upstreamInterfaceName  string
 }
 
 // deviceBinder returns the default DeviceBinder for dials. In
@@ -4659,18 +4655,6 @@ func (config *Config) splitDeviceBinder() DeviceBinder {
 func (config *Config) splitInterfaceUpstreamInterfaceName() string {
 	if config.splitInterface != nil {
 		return config.splitInterface.upstreamInterfaceName
-	}
-	return ""
-}
-
-// splitInterfaceDownstreamInterfaceName returns the resolved downstream
-// (ICE-facing) interface name in split-interface mode, or "" otherwise. It
-// is the interface that splitDeviceBinder binds port mapping and other
-// downstream sockets to, and is used to target port mapping gateway
-// discovery at that interface rather than the system default route.
-func (config *Config) splitInterfaceDownstreamInterfaceName() string {
-	if config.splitInterface != nil {
-		return config.splitInterface.downstreamInterfaceName
 	}
 	return ""
 }

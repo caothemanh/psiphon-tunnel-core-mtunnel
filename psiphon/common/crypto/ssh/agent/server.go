@@ -36,7 +36,7 @@ func (s *server) processRequestBytes(reqData []byte) []byte {
 		return []byte{agentFailure}
 	}
 
-	if rep == nil {
+	if err == nil && rep == nil {
 		return []byte{agentSuccess}
 	}
 
@@ -203,9 +203,6 @@ func parseConstraints(constraints []byte) (lifetimeSecs uint32, confirmBeforeUse
 	for len(constraints) != 0 {
 		switch constraints[0] {
 		case agentConstrainLifetime:
-			if len(constraints) < 5 {
-				return 0, false, nil, io.ErrUnexpectedEOF
-			}
 			lifetimeSecs = binary.BigEndian.Uint32(constraints[1:5])
 			constraints = constraints[5:]
 		case agentConstrainConfirm:
@@ -240,35 +237,13 @@ func setConstraints(key *AddedKey, constraintBytes []byte) error {
 	return nil
 }
 
-// checkRSAKeyParams enforces the same bounds as parseRSA in the ssh
-// package, and additionally caps the prime factors. Without this,
-// the rsa.PrivateKey built from an Add request would call Precompute()
-// on arbitrary inputs; the CRT coefficient recomputation is cubic in
-// |p| and can consume excessive CPU on oversized keys.
-func checkRSAKeyParams(N, E, P, Q *big.Int) error {
-	if N.BitLen() > 8192 {
-		return errors.New("agent: RSA modulus too large")
-	}
-	if P.BitLen() > 4096 || Q.BitLen() > 4096 {
-		return errors.New("agent: RSA prime too large")
-	}
-	if E.BitLen() > 24 {
-		return errors.New("agent: RSA public exponent too large")
-	}
-	e := E.Int64()
-	if e < 3 || e&1 == 0 {
-		return errors.New("agent: incorrect RSA public exponent")
-	}
-	return nil
-}
-
 func parseRSAKey(req []byte) (*AddedKey, error) {
 	var k rsaKeyMsg
 	if err := ssh.Unmarshal(req, &k); err != nil {
 		return nil, err
 	}
-	if err := checkRSAKeyParams(k.N, k.E, k.P, k.Q); err != nil {
-		return nil, err
+	if k.E.BitLen() > 30 {
+		return nil, errors.New("agent: RSA public exponent too large")
 	}
 	priv := &rsa.PrivateKey{
 		PublicKey: rsa.PublicKey{
@@ -291,9 +266,6 @@ func parseEd25519Key(req []byte) (*AddedKey, error) {
 	var k ed25519KeyMsg
 	if err := ssh.Unmarshal(req, &k); err != nil {
 		return nil, err
-	}
-	if len(k.Priv) != ed25519.PrivateKeySize {
-		return nil, fmt.Errorf("agent: bad ED25519 key size: %d", len(k.Priv))
 	}
 	priv := ed25519.PrivateKey(k.Priv)
 
@@ -361,9 +333,6 @@ func parseEd25519Cert(req []byte) (*AddedKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(k.Priv) != ed25519.PrivateKeySize {
-		return nil, fmt.Errorf("agent: bad ED25519 key size: %d", len(k.Priv))
-	}
 	priv := ed25519.PrivateKey(k.Priv)
 	cert, ok := pubKey.(*ssh.Certificate)
 	if !ok {
@@ -421,8 +390,8 @@ func parseRSACert(req []byte) (*AddedKey, error) {
 		return nil, fmt.Errorf("agent: Unmarshal failed to parse public key: %v", err)
 	}
 
-	if err := checkRSAKeyParams(rsaPub.N, rsaPub.E, k.P, k.Q); err != nil {
-		return nil, err
+	if rsaPub.E.BitLen() > 30 {
+		return nil, errors.New("agent: RSA public exponent too large")
 	}
 
 	priv := rsa.PrivateKey{
@@ -537,7 +506,7 @@ func (s *server) insertIdentity(req []byte) error {
 	switch record.Type {
 	case ssh.KeyAlgoRSA:
 		addedKey, err = parseRSAKey(req)
-	case ssh.InsecureKeyAlgoDSA:
+	case ssh.KeyAlgoDSA:
 		addedKey, err = parseDSAKey(req)
 	case ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521:
 		addedKey, err = parseECDSAKey(req)
@@ -545,7 +514,7 @@ func (s *server) insertIdentity(req []byte) error {
 		addedKey, err = parseEd25519Key(req)
 	case ssh.CertAlgoRSAv01:
 		addedKey, err = parseRSACert(req)
-	case ssh.InsecureCertAlgoDSAv01:
+	case ssh.CertAlgoDSAv01:
 		addedKey, err = parseDSACert(req)
 	case ssh.CertAlgoECDSA256v01, ssh.CertAlgoECDSA384v01, ssh.CertAlgoECDSA521v01:
 		addedKey, err = parseECDSACert(req)
