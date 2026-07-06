@@ -226,7 +226,7 @@ public class PsiphonTunnel {
 
     private PsiphonTunnel(HostService hostService) {
         // Load the native go code embedded in psi.aar
-        hostService.loadLibrary("libpos");
+        hostService.loadLibrary("gopsiphon");
 
         mHostService = hostService;
         mVpnMode = new AtomicBoolean(false);
@@ -282,11 +282,6 @@ public class PsiphonTunnel {
         Psi.reconnectTunnel();
     }
 
-    // Toggle packet tunnel mode traffic dropping.
-   /* public synchronized void dropPacketTunnelTraffic(boolean drop) {
-        Psi.dropPacketTunnelTraffic(drop);
-    }
-*/
     // Notify Psiphon that the host app has resumed from background.
     public synchronized void appResumed() {
         Psi.appResumed();
@@ -1576,4 +1571,5 @@ public class PsiphonTunnel {
             void onChanged();
         }
     }
+
 }
