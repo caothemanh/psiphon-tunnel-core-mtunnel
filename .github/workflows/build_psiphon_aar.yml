@@ -49,7 +49,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '8'
-
+# -------------------------------------------------------
+      # 5c. Thêm $GOPATH/bin vào PATH cho các step sau
+      # -------------------------------------------------------
+      - name: Add GOPATH/bin to PATH
+        run: echo "$GOPATH/bin" >> "$GITHUB_PATH"
       # -------------------------------------------------------
       # 4. Cài Android SDK + NDK
       # -------------------------------------------------------
