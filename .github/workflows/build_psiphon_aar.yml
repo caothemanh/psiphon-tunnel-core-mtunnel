@@ -68,7 +68,23 @@ jobs:
           $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager \
             "platforms;android-${ANDROID_PLATFORM_VERSION}" \
             "ndk;${ANDROID_NDK_VERSION}"
+# -------------------------------------------------------
+      # 6b. Fetch missing dependency: github.com/huin/goupnp
+      #     (portmapper cần nhưng repo không vendor sẵn)
+      # -------------------------------------------------------
+      - name: Fetch goupnp dependency
+        run: |
+          mkdir -p $GOPATH/src/github.com/huin
+          git clone --depth 1 https://github.com/huin/goupnp \
+            $GOPATH/src/github.com/huin/goupnp
 
+      # -------------------------------------------------------
+      # 7. Build AAR
+      # -------------------------------------------------------
+      - name: Build ca.psiphon.aar
+        run: |
+          cd go/src/github.com/Psiphon-Labs/psiphon-tunnel-core/MobileLibrary/Android
+          bash make.bash "${{ github.event.inputs.build_tags }}"
       # -------------------------------------------------------
       # 5. Install gomobile từ local source (có patch Seq1)
       #    KHÔNG dùng go install @latest - phải dùng source trong repo
